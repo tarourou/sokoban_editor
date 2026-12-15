@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>倉庫番</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="ブラウザで遊べる倉庫番。面エディタ、ソルバー、解法の軌跡表示、詰みパターンの部品カタログつき。">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#15151a">
+<style>
+body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-text-size-adjust:100%;font-family:"Yu Gothic UI","Hiragino Sans",Meiryo,sans-serif;background:#1e1e24;color:#eee}
+nav{display:flex;gap:4px;padding:8px 12px;background:#15151a;align-items:center}
+nav h1{font-size:18px;margin:0 16px 0 0}
+button{font:inherit;padding:5px 10px;border:1px solid #555;background:#33333d;color:#eee;border-radius:5px;cursor:pointer}
+button:hover{background:#44444f} button.on{background:#2f6fd6;border-color:#2f6fd6} button:disabled{opacity:.4;cursor:default}
+select,input,textarea{font:inherit;background:#2a2a32;color:#eee;border:1px solid #555;border-radius:4px;padding:4px}
+[hidden]{display:none!important}
+main>section{display:flex;gap:14px;padding:12px}
+.side{width:290px;flex:none;display:flex;flex-direction:column;gap:9px}
+.side .row{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.board{flex:1;min-width:0;display:flex;justify-content:center;align-items:flex-start;position:relative}
+canvas{border-radius:6px;box-shadow:0 2px 12px #0008}
+#clear{display:none;position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#4caf50;color:#fff;font-size:26px;font-weight:bold;padding:8px 26px;border-radius:30px;pointer-events:none}
+#stat{background:#2a2a32;padding:8px;border-radius:6px;line-height:1.6}
+#solveOut textarea,#edText{width:100%;box-sizing:border-box;font-family:Consolas,"MS Gothic",monospace}
+#edText{height:190px;white-space:pre}
+.warn{color:#ff8a65} small{color:#aaa}
+#palette button{min-width:64px}
+#cat .side button.catBtn{text-align:left;width:100%}
+#cards{flex:1;min-width:0}
+#cards .grid{display:flex;flex-wrap:wrap;gap:12px}
+.card{background:#2a2a32;border-radius:8px;padding:10px;width:300px;display:flex;flex-direction:column;gap:6px}
+.card h3{margin:0;font-size:15px} .card .cv{display:flex;justify-content:center;background:#1e1e24;border-radius:6px;padding:6px}
+.card p{margin:0;font-size:13px;line-height:1.5} .card .ver{color:#8bc34a;font-size:12px}
+.catHead{background:#2a2a32;border-radius:8px;padding:10px 14px;margin-bottom:12px;line-height:1.6}
+.catHead h2{margin:0 0 4px;font-size:18px}
+.help{font-size:12px;color:#aaa;line-height:1.6}
+button{touch-action:manipulation}
+#gameCv,#edCv{touch-action:none}
+#pad{display:none}
+@media (max-width:820px),(pointer:coarse){
+ nav{position:sticky;top:0;z-index:5;padding:6px 8px}
+ nav h1{font-size:16px;margin-right:8px}
+ main>section{flex-direction:column;padding:8px;gap:10px}
+ .side{width:auto}
+ *{box-sizing:border-box;min-width:0}
+ select{max-width:100%}
+ .side .row>*{max-width:100%}
+ .board{order:-1}
+ select,input,textarea{font-size:16px}
+ button{padding:8px 12px}
+ #pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,52px);gap:6px;justify-content:center;margin-top:4px}
+ #pad button{font-size:22px;padding:0}
+ #edText{height:140px}
+}
+</style></head><body>
+<nav><h1>倉庫番</h1><button data-tab="play" class="on">遊ぶ</button><button data-tab="edit">面エディタ</button><button data-tab="cat">部品カタログ</button></nav>
+<main>
+<section id="play">
+ <div class="side">
+  <div class="row"><select id="levelSel" style="flex:1"></select></div>
+  <div class="row"><button id="prevBtn">◀ 前</button><button id="nextBtn">次 ▶</button><button id="undoBtn">戻す(Z)</button><button id="resetBtn">やり直し(R)</button></div>
+  <div id="stat"></div>
+  <div class="row"><button id="solveBtn">ソルバーで解く</button><button id="replayBtn" disabled>解答を再生</button></div>
+  <div class="row"><small>探索上限</small><input id="limit" type="number" value="1000000" step="100000" style="width:95px"><small>再生速度</small><select id="speed"><option value="250">遅い</option><option value="120" selected>普通</option><option value="40">速い</option></select></div>
+  <div id="solveOut"></div>
+  <div id="anaBox" style="background:#2a2a32;padding:8px;border-radius:6px;display:flex;flex-direction:column;gap:6px">
+   <b>解法の軌跡</b>
+   <div class="row"><select id="anaMode"><option value="short">最短手のみ</option><option value="all">すべての解き方</option></select>
+    <small>上限</small><input id="anaCap" type="number" value="300" min="1" style="width:60px"></div>
+   <div class="row" id="slackRow"><small>押し数の余裕（最少押し数＋）</small><input id="anaSlack" type="number" value="2" min="0" style="width:50px"></div>
+   <div class="row"><button id="anaBtn">解法を調べる</button><button id="anaClear">消す</button></div>
+   <div id="anaOut" class="help"></div>
+   <div class="row" id="anaCtl" style="display:none"><select id="anaSel" style="flex:1"></select></div>
+   <div class="row" id="anaCtl2" style="display:none">
+    <label><input type="checkbox" id="anaShowP" checked>人</label><label><input type="checkbox" id="anaShowB" checked>箱</label>
+    <small>通過数</small><select id="anaCnt"><option value="box">箱</option><option value="both">人か箱</option><option value="player">人</option><option value="none">なし</option></select></div>
+  </div>
+  <div class="row"><button id="editThisBtn">この面をエディタで編集</button></div>
+  <div class="help">スマホ：盤面をスワイプ／行きたいマスをタップ／下のボタンで移動。↶ 戻す、⟲ やり直し<br>操作：矢印キー / WASD で移動　Z・BackSpace 戻す　R やり直し　N / P 次・前の面<br>
+  箱とゴールの数が違う面も遊べます。少ない方の数だけ配置できたらクリア表示が出ます（クリア後もそのまま動かせます）。</div>
+ </div>
+ <div class="board" style="flex-direction:column;align-items:center"><div style="position:relative"><canvas id="gameCv"></canvas><div id="clear">クリア！</div></div>
+  <div id="pad"><button data-k="z">↶</button><button data-k="u">▲</button><button data-k="r0">⟲</button><button data-k="l">◀</button><button data-k="d">▼</button><button data-k="r">▶</button></div></div>
+</section>
+<section id="edit" hidden>
+ <div class="side">
+  <div class="row" id="palette">
+   <button data-t="#" class="on">壁 #</button><button data-t=" ">床 (消す)</button><button data-t=".">ゴール .</button><button data-t="x">ゴール消し</button>
+   <button data-t="$">箱 $</button><button data-t="*">箱+ゴール *</button><button data-t="@">人 @</button><button data-t="part">部品 ▣</button>
+  </div>
+  <div id="partBox" style="background:#2a2a32;padding:8px;border-radius:6px">
+   <div class="row"><select id="partSel" style="flex:1"></select><button id="partRot" title="右に90度回転">↻</button><button id="partFlip" title="左右反転">⇋</button></div>
+   <pre id="partPrev" style="margin:6px 0;font-family:Consolas,'MS Gothic',monospace;line-height:1.05"></pre>
+   <div id="partNote" class="help"></div>
+   <div class="help">「部品 ▣」を選んで盤面をクリックすると、その位置を左上にして貼り付けます。</div>
+  </div>
+  <div class="help">クリック（タップ）/ドラッグで描く。右クリックか「床」ツールで消す</div>
+  <div class="row">幅<input id="edW" type="number" value="10" min="3" max="60" style="width:52px">高さ<input id="edH" type="number" value="8" min="3" max="40" style="width:52px"><button id="edNewBtn">新規(外周壁)</button></div>
+  <div id="edInfo"></div>
+  <div class="row"><button id="edPlay">▶ この面で遊ぶ</button></div>
+  <div class="row"><input id="edName" placeholder="面の名前" style="flex:1"><button id="edSave">保存</button><button id="edDelete">削除</button></div>
+  <div id="edMsg" class="help"></div>
+  <div style="background:#2a2a32;padding:8px;border-radius:6px;display:flex;flex-direction:column;gap:5px">
+   <div>盤面全体を部品として登録（人@は外して入口を外周に空ける）</div>
+   <div class="row"><input id="ptName" placeholder="部品の名前" style="flex:1"><select id="ptCat"></select></div>
+   <input id="ptNote" placeholder="説明（任意）">
+   <div class="row"><button id="ptSave">部品として登録</button></div>
+  </div>
+  <div>テキスト（XSB形式・貼り付け可）<textarea id="edText" spellcheck="false"></textarea></div>
+  <div class="row"><button id="edLoadText">テキスト → 盤面に反映</button></div>
+  <div class="row"><button id="edExport">自作面を書き出し</button><label><button onclick="this.nextElementSibling.click()">ファイル読込</button><input id="edImport" type="file" accept=".json,.txt,.xsb,.sok" hidden></label></div>
+  <div class="help"># 壁　空白 床　$ 箱　. ゴール　* ゴール上の箱　@ 人　+ ゴール上の人</div>
+ </div>
+ <div class="board"><canvas id="edCv" style="cursor:crosshair"></canvas></div>
+</section>
+<section id="cat" hidden>
+ <div class="side">
+  <div id="catList" style="display:flex;flex-direction:column;gap:5px"></div>
+  <div class="help">「広間付きで遊ぶ」は入口の下に広間と箱を自動で付けた面を開きます。途中でソルバーを押すと、その局面が詰んでいるか分かります。<br>
+  自作の部品は、面エディタで部品だけの小さな盤面を作り「部品として登録」で追加できます。</div>
+ </div>
+ <div id="cards"></div>
+</section>
+</main>
+<script>
+// ================================================================
+//  内蔵ステージ — ここに { name, map } を足すだけで面が増えます
+// ================================================================
+const LEVELS = [
+{ name: "1. はじめの一歩", map: `
+#######
+#@ $ .#
+#######` },
+{ name: "2. ふたつの箱", map: `
+######
+#    #
+# $$ #
+# .. #
+#  @ #
+######` },
+{ name: "3. まわりこみ", map: `
+ ######
+ #    #
+##$## #
+#  .  #
+# @$ .#
+#######` },
+{ name: "4. 小部屋", map: `
+  #####
+###   #
+#  $# #
+# #.  #
+# $.# #
+#@  $.#
+#######` },
+{ name: "5. 倉庫の奥", map: `
+ #######
+ #  .  #
+##$#$#.#
+#   @  #
+# $##$ #
+#.  .  #
+########` },
+{ name: "6. 三つの柱", map: `
+#########
+#   #   #
+# $ $ $ #
+#.#.#.#@#
+#       #
+#########` },
+{ name: "7. 箱があまる（箱4・ゴール2）", map: `
+#######
+#     #
+# $$$ #
+# .@. #
+#  $  #
+#######` },
+{ name: "8. ゴールがあまる（箱1・ゴール3）", map: `
+#######
+#.   .#
+#  $  #
+#  @  #
+#  .  #
+#######` },
+{ name: "9. 部品A：足場ふさぎ（左を先に埋めると詰む）", map: `
+#####
+#. .#
+#  ##
+#$$ #
+#   #
+##@##` },
+{ name: "10. 部品B：奥から埋める（手前で止めると詰む）", map: `
+#######
+#..   #
+###   #
+###$$ #
+###   #
+####@##` },
+{ name: "11. 部品A＋Bを組み込んだ面", map: `
+##############
+#. .###..   ##
+#  ######   ##
+#$$ #####$$ ##
+#   #####   ##
+## ####### ###
+#            #
+#     @      #
+##############` },
+{ name: "12. 奥から入れると詰む（例の配置）", map: `
+#########
+###.  ###
+###   ###
+###. ####
+#### ####
+#       #
+# $   $ #
+#       #
+#@      #
+#########` },
+{ name: "13. 奥から入れると詰む（最小形）", map: `
+#########
+####. ###
+####  ###
+###.  ###
+#### ####
+#       #
+# $   $ #
+#       #
+#@      #
+#########` },
+{ name: "14. パーキングが必要（例の配置）", map: `
+#########
+###  .###
+###.  ###
+###  ####
+###  ####
+#### ####
+#       #
+# $   $ #
+#       #
+#@      #
+#########` },
+{ name: "15. パーキングが必要（ゴール上段2つ）", map: `
+#########
+###. .###
+###   ###
+###  ####
+###  ####
+#### ####
+#       #
+# $   $ #
+#       #
+#@      #
+#########` },
+{ name: "16. パーキングが必要（最小・横長）", map: `
+##########
+##  ######
+##   .####
+## .  ####
+#### #####
+#        #
+# $    $ #
+#        #
+#@       #
+##########` },
+{ name: "17. 左ゴールの箱を一度下へどかす", map: `
+########
+###   ##
+#  $# ##
+# .@.  #
+## #$  #
+##   ###
+########` },
+];
+
+// ================================================================
+//  部品カタログ
+//  ・CATEGORIES に分類、PARTS に部品を足すだけで増やせます
+//  ・部品には人(@)を入れない。外周の壁の切れ目（下の行が基本）が入口
+//  ・「広間付きで遊ぶ」は、入口の下に広間と足りない数の箱を自動で付けます
+// ================================================================
+const CATEGORIES = [
+{ id: "far", name: "入口から遠いゴールを先に埋めると詰む",
+  desc: "プレイヤーは奥から埋めたくなる心理を逆手に取る罠。手前のゴールには「奥のゴールの上に立って押す」しか入れ方がないので、奥を先に埋めると足場が消える。",
+  how: "手前のゴールの押し込み方向を1つに絞り、その押す位置（足場）を奥のゴールに重ねる。" },
+{ id: "deep", name: "奥まで押し切らないと詰む（行き止まり通路）",
+  desc: "行き止まりの通路にゴールが並ぶ。1個目を手前のゴールで止めると、2個目が奥へ入れない。",
+  how: "幅1の行き止まり通路にゴールを2つ以上並べる。通路の途中のゴールで止めたくなるように見せる。" },
+{ id: "stance", name: "特定のゴールを先に埋めると詰む（足場ふさぎ）",
+  desc: "あるゴールが、別のゴールへ押すための立ち位置になっている。そのゴールが角などで二度と動かせないと、先に埋めた瞬間に詰む。",
+  how: "ゴールXを角に置き、ゴールYへ押すときの立ち位置をXに重ねる。Xにはまっすぐ押し込めるようにして誘う。" },
+{ id: "park", name: "パーキング（仮置き）が必要",
+  desc: "2つのゴールが互いの足場への道をふさぎ合う。1個目を部屋の中のゴール以外の場所に一時的に置いて、2個目を入れてから戻す必要がある。",
+  how: "2つのゴールの押し込み方向を1つずつに絞り、互いの足場への道を交差させる。部屋の中に「置いて後で戻せる」マスを1つ残す。4×4以下の部屋の総当たりでは床10マスが最小。" },
+{ id: "exit", name: "ゴール上の箱を一度部屋の外へ出す",
+  desc: "最初からゴールに乗っている箱が、もう一方のゴールへの道か足場をふさいでいる。部屋の中にはその箱を逃がせる場所がないので、一度入口から外へ押し出し、もう一方を埋めてから戻す必要がある。「ゴール上の箱は完成」という思い込みを利用する。",
+  how: "パーキングが必要な部屋で、仮置きに使うはずのマスへ動かせないゴールに箱を置いておく。4×4以下の部屋の総当たりでは床10マスが最小で、形は2系統。" },
+];
+const PARTS = [
+{ cat: "far", name: "C 例の配置", note: "手前のゴールには、奥のゴールの上に立って下へ押すしか入れられない。手前→奥の順が正解。", verify: "広間＋箱2つで全局面を確認。奥を先に埋めた局面すべて詰み。", map: `
+#####
+#.  #
+#   #
+#. ##
+## ##` },
+{ cat: "far", name: "D 最小形（床7マス）", note: "手前のゴールへは左に押すしかない。箱を一度奥まで上げて、奥のゴールに立って下へ戻す必要がある。", verify: "広間＋箱2つで全局面を確認。奥を先に埋めた局面すべて詰み。", map: `
+#####
+##. #
+##  #
+#.  #
+## ##` },
+{ cat: "far", name: "C-2 右下に手前ゴール", note: "Cの変形。手前のゴールが入口の右上にある。", verify: "広間＋箱2つで全局面を確認。奥を先に埋めた局面すべて詰み。", map: `
+#####
+#  .#
+#   #
+## .#
+## ##` },
+{ cat: "far", name: "C-3 斜めの配置", note: "奥のゴールが左上、手前のゴールが右下。", verify: "広間＋箱2つで全局面を確認。奥を先に埋めた局面すべて詰み。", map: `
+#####
+#.  #
+#   #
+## .#
+## ##` },
+{ cat: "far", name: "C-4 奥ゴールが中央", note: "奥のゴールが上段の中央にある。", verify: "広間＋箱2つで全局面を確認。奥を先に埋めた局面すべて詰み。", map: `
+#####
+# . #
+#   #
+## .#
+## ##` },
+{ cat: "far", name: "D-2 左に広い形", note: "Dの左に1マス足した形。", verify: "広間＋箱2つで全局面を確認。奥を先に埋めた局面すべて詰み。", map: `
+#####
+##. #
+#   #
+#.  #
+## ##` },
+{ cat: "deep", name: "B 奥から埋める", note: "1個目を手前のゴールで止めてから2個目を通路に入れると詰む。1個目を奥まで押し切るのが正解。", verify: "全局面を確認。該当する12局面すべて詰み。", map: `
+#######
+#..   #
+###   #
+###$$ #
+###   #
+#### ##` },
+{ cat: "deep", name: "B2 箱なし版", note: "外から箱を運び込む用。下の入口から入れ、上の通路で左へ押す。", verify: "広間＋箱2つで解けることを確認。", map: `
+#######
+#..   #
+###   #
+###   #
+#### ##` },
+{ cat: "stance", name: "A 足場ふさぎ", note: "左のゴールは角なので、先に埋めると動かせない。右のゴールへ押すには左のゴールに立つ必要がある。右→左の順が正解。", verify: "全局面を確認。左だけ埋まった局面96通りすべて詰み。", map: `
+#####
+#. .#
+#  ##
+#$$ #
+#   #
+## ##` },
+{ cat: "stance", name: "A2 箱なし版（入口2マス）", note: "外から箱を運び込む用。入口が2マス幅で左右の列に箱を入れられる。左の列から入れると角で止まり、右のゴールの足場が消える。", verify: "広間＋箱2つで全局面を確認。左を先に埋めた局面すべて詰み。", map: `
+#####
+#. .#
+#  ##
+#  ##` },
+{ cat: "park", name: "G 最小・横長（床10マス）", note: "右のゴールには左隣に立って右へ押すしかなく、その足場は左ゴールの真上。1個目を左ゴールの真上に仮置きし、2個目を右ゴールの手前まで運んでから、1個目を下へ落とし、空いたマスに立って2個目を押し込む。", verify: "広間の箱の位置を3通り変えて確認。仮置き禁止だと解けない。", map: `
+######
+#  ###
+#   .#
+# .  #
+### ##` },
+{ cat: "park", name: "E 縦長（例の配置）", note: "右上のゴールは左上に立って右へ、左のゴールは右側に立って左へ押すしかない。1個目を左のゴールに入れてから一つ下へ押して仮置きし、右上を埋めてから戻す。", verify: "広間＋箱2つで確認。仮置き禁止だと解けない。", map: `
+#####
+#  .#
+#.  #
+#  ##
+#  ##
+## ##` },
+{ cat: "park", name: "F 縦長（ゴール上段2つ）", note: "Eの変形。上段の左右にゴールがある。", verify: "広間＋箱2つで確認。仮置き禁止だと解けない。", map: `
+#####
+#. .#
+#   #
+#  ##
+#  ##
+## ##` },
+{ cat: "exit", name: "H 例の配置（Gの左ゴールに箱）", note: "パーキング部品Gの左ゴールに最初から箱がある形。仮置きに使うマスはこの箱の真上だが、真下が壁なので上へ押せない。部屋の中に逃がし場所がないので、一度入口から外へ出してから戻す。", verify: "広間＋箱1つで全局面を確認。部屋から箱を出すのを禁止すると解けない。", map: `
+######
+#  ###
+#   .#
+# *  #
+### ##` },
+{ cat: "exit", name: "H-2 入口の横に箱", note: "入口のすぐ横のゴールに箱がある。この箱が部屋の奥へ回り込む道をふさいでいる。右のゴールへは左から押すしかないので、箱を左へずらして入口から外へ出し、右を埋めてから戻す。", verify: "広間＋箱1つで全局面を確認。部屋から箱を出すのを禁止すると解けない。", map: `
+######
+#   ##
+#   .#
+## * #
+## ###` },
+];
+
+// ===== 盤面テキスト(XSB形式)の読み書き =====
+// # 壁 / 空白 or - or _ 床 / $ 箱 / . ゴール / * ゴール上の箱 / @ 人 / + ゴール上の人
+function parseLevel(text) {
+  let lines = text.replace(/\r/g, '').split('\n');
+  while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+  while (lines.length && lines[0].trim() === '') lines.shift();
+  const H = lines.length, W = Math.max(1, ...lines.map(l => l.length));
+  const n = W * H;
+  const lv = { W, H, wall: new Uint8Array(n), goal: new Uint8Array(n), boxes: [], player: -1 };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = lines[y][x] || ' ', i = y * W + x;
+    if (c === '#') lv.wall[i] = 1;
+    if (c === '.' || c === '*' || c === '+') lv.goal[i] = 1;
+    if (c === '$' || c === '*') lv.boxes.push(i);
+    if (c === '@' || c === '+') lv.player = i;
+  }
+  return lv;
+}
+function levelToText(W, H, wall, goal, boxSet, player) {
+  const rows = [];
+  for (let y = 0; y < H; y++) {
+    let s = '';
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x, g = goal[i], b = boxSet.has(i), p = player === i;
+      s += wall[i] ? '#' : b ? (g ? '*' : '$') : p ? (g ? '+' : '@') : g ? '.' : ' ';
+    }
+    rows.push(s.replace(/\s+$/, ''));
+  }
+  return rows.join('\n');
+}
+
+// ===== ソルバー =====
+// 箱とゴールの数が違ってもOK:
+//   箱 <= ゴール → すべての箱がゴールに乗ればクリア
+//   箱 >  ゴール → すべてのゴールが箱で埋まればクリア
+// generator: 途中経過を yield し、最後に {ok, moves, pushes, expanded, reason} を return
+function* solverGen(lv, boxesNow, playerNow, limit) {
+  limit = limit || 1000000;
+  const W = lv.W + 2, H = lv.H + 2, N = W * H;
+  const toP = i => (Math.floor(i / lv.W) + 1) * W + (i % lv.W) + 1;
+  const wall = new Uint8Array(N).fill(1), goal = new Uint8Array(N);
+  for (let i = 0; i < lv.W * lv.H; i++) { wall[toP(i)] = lv.wall[i]; goal[toP(i)] = lv.goal[i]; }
+  const D = [-W, 1, W, -1], L = 'urdl';
+  const goals = []; for (let i = 0; i < N; i++) if (goal[i] && !wall[i]) goals.push(i);
+  const start = boxesNow.map(toP).sort((a, b) => a - b);
+  const nb = start.length, ng = goals.length;
+  if (playerNow < 0) return { ok: false, reason: '人(@)がいません' };
+  if (nb === 0 || ng === 0) return { ok: false, reason: '箱またはゴールがありません' };
+  const boxMode = nb <= ng; // true: 全箱をゴールへ / false: 全ゴールを埋める
+
+  // 床からの距離(箱を無視)
+  const bfs = src => {
+    const d = new Int32Array(N).fill(1e9); const q = [src]; d[src] = 0;
+    for (let h = 0; h < q.length; h++) { const c = q[h]; for (const dd of D) { const t = c + dd; if (!wall[t] && d[t] > d[c] + 1) { d[t] = d[c] + 1; q.push(t); } } }
+    return d;
+  };
+  const gDist = goals.map(bfs);
+  // 死にマス(箱を置いたらゴールに運べないマス) ※boxMode のときだけ使う
+  const live = new Uint8Array(N);
+  if (boxMode) {
+    const q = goals.slice(); goals.forEach(g => live[g] = 1);
+    for (let h = 0; h < q.length; h++) { const c = q[h]; for (const dd of D) { const a = c - dd, b = c - 2 * dd; if (!wall[a] && !wall[b] && !live[a]) { live[a] = 1; q.push(a); } } }
+  }
+  const occ = new Uint8Array(N);
+  const heur = bx => {
+    let s = 0;
+    if (boxMode) {
+      for (const b of bx) { let m = 1e9; for (const d of gDist) if (d[b] < m) m = d[b]; if (m >= 1e9) return Infinity; s += m; }
+    } else {
+      for (const d of gDist) { let m = 1e9; for (const b of bx) if (d[b] < m) m = d[b]; if (m >= 1e9) return Infinity; s += m; }
+    }
+    return s;
+  };
+  const isGoal = bx => {
+    if (boxMode) { for (const b of bx) if (!goal[b]) return false; return true; }
+    let c = 0; for (const b of bx) if (goal[b]) c++; return c === ng;
+  };
+  const stamp = new Int32Array(N); let st = 0; const rq = new Int32Array(N);
+  const reach = p => { // occ が設定済み前提。到達マスに stamp を付け、最小インデックスを返す
+    st++; let h = 0, t = 0, mn = p; rq[t++] = p; stamp[p] = st;
+    while (h < t) { const c = rq[h++]; if (c < mn) mn = c; for (const dd of D) { const n = c + dd; if (!wall[n] && !occ[n] && stamp[n] !== st) { stamp[n] = st; rq[t++] = n; } } }
+    return mn;
+  };
+  const frozen = (t) => { // 2x2 が壁/箱で埋まり、ゴール外の箱を含む
+    for (const [a, b] of [[-1, -W], [1, -W], [-1, W], [1, W]]) {
+      const cells = [t, t + a, t + b, t + a + b]; let bad = false, ok = true;
+      for (const c of cells) { if (wall[c]) continue; if (occ[c]) { if (!goal[c]) bad = true; } else { ok = false; break; } }
+      if (ok && bad) return true;
+    }
+    return false;
+  };
+
+  const nodes = []; const seen = new Map();
+  const heapF = [], heapI = [];
+  const push = (f, i) => { let k = heapF.length; heapF.push(f); heapI.push(i); while (k > 0) { const p = (k - 1) >> 1; if (heapF[p] <= f) break; heapF[k] = heapF[p]; heapI[k] = heapI[p]; k = p; } heapF[k] = f; heapI[k] = i; };
+  const pop = () => { const top = heapI[0]; const lf = heapF.pop(), li = heapI.pop(); const n = heapF.length; if (n) { let k = 0; while (true) { let c = 2 * k + 1; if (c >= n) break; if (c + 1 < n && heapF[c + 1] < heapF[c]) c++; if (heapF[c] >= lf) break; heapF[k] = heapF[c]; heapI[k] = heapI[c]; k = c; } heapF[k] = lf; heapI[k] = li; } return top; };
+
+  const p0 = toP(playerNow);
+  start.forEach(b => occ[b] = 1); const n0 = reach(p0); start.forEach(b => occ[b] = 0);
+  const h0 = heur(start);
+  if (h0 === Infinity) return { ok: false, reason: 'ゴールに届かない箱があります' };
+  nodes.push({ bx: start, p: n0, g: 0, par: -1, from: -1, dir: -1 });
+  seen.set(start.join(',') + '|' + n0, 0); push(h0 * 2, 0); // 重み付きA*(速さ優先)
+  let found = -1, expanded = 0;
+  while (heapI.length) {
+    const ni = pop(), nd = nodes[ni];
+    if (isGoal(nd.bx)) { found = ni; break; }
+    if (++expanded > limit) return { ok: false, reason: `探索上限(${limit}局面)に達しました`, expanded };
+    if (expanded % 3000 === 0) yield { expanded, open: heapI.length };
+    const bx = nd.bx; bx.forEach(b => occ[b] = 1);
+    reach(nd.p); const myStamp = st;
+    const cand = [];
+    for (let k = 0; k < bx.length; k++) {
+      const b = bx[k];
+      for (let d = 0; d < 4; d++) {
+        const from = b - D[d], to = b + D[d];
+        if (stamp[from] !== myStamp || wall[to] || occ[to]) continue;
+        if (boxMode && !live[to]) continue;
+        cand.push([k, d]);
+      }
+    }
+    for (const [k, d] of cand) {
+      const b = bx[k], to = b + D[d];
+      occ[b] = 0; occ[to] = 1;
+      const dead = boxMode && frozen(to);
+      let np = -1; if (!dead) np = reach(b);
+      occ[to] = 0; occ[b] = 1;
+      if (dead) continue;
+      const nbx = bx.slice(); nbx[k] = to; nbx.sort((a, c) => a - c);
+      const key = nbx.join(',') + '|' + np;
+      if (seen.has(key)) continue;
+      const h = heur(nbx); if (h === Infinity) continue;
+      const idx = nodes.length; seen.set(key, idx);
+      nodes.push({ bx: nbx, p: np, g: nd.g + 1, par: ni, from: b, dir: d });
+      push(nd.g + 1 + h * 2, idx);
+    }
+    bx.forEach(b => occ[b] = 0);
+  }
+  if (found < 0) return { ok: false, reason: '解けません（全局面を探索しました）', expanded };
+  // 押し手順 → 歩き+押しの手順(LURD形式)に変換
+  const pushes = []; for (let i = found; nodes[i].par >= 0; i = nodes[i].par) pushes.push(nodes[i]);
+  pushes.reverse();
+  const cur = start.slice(); let p = p0, moves = '';
+  for (const s of pushes) {
+    occ.fill(0); cur.forEach(b => occ[b] = 1);
+    const target = s.from - D[s.dir];
+    const prev = new Int32Array(N).fill(-1); prev[p] = p; const q = [p];
+    for (let h = 0; h < q.length && prev[target] < 0; h++) { const c = q[h]; for (let d = 0; d < 4; d++) { const n = c + D[d]; if (!wall[n] && !occ[n] && prev[n] < 0) { prev[n] = c; q.push(n); } } }
+    let path = ''; for (let c = target; c !== p; c = prev[c]) { const pc = prev[c]; path = L[D.indexOf(c - pc)] + path; }
+    moves += path + L[s.dir].toUpperCase();
+    cur[cur.indexOf(s.from)] = s.from + D[s.dir]; p = s.from;
+  }
+  occ.fill(0);
+  return { ok: true, moves, pushes: pushes.length, expanded };
+}
+function solveSync(lv, boxes, player, limit) {
+  const g = solverGen(lv, boxes, player, limit); let r;
+  while (!(r = g.next()).done); return r.value;
+}
+
+// ===== 部品の下に広間を付けて遊べる面にする =====
+function hallStage(partMap) {
+  const L = partMap.replace(/^\n+|\n+$/g, '').split('\n');
+  const w = Math.max(...L.map(l => l.length)), W = Math.max(w + 4, 10);
+  const padL = Math.floor((W - w) / 2);
+  const rows = L.map(l => '#'.repeat(padL) + l.padEnd(w, '#') + '#'.repeat(W - w - padL));
+  const last = rows[rows.length - 1]; let door = -1;
+  for (let x = 0; x < W; x++) if (last[x] !== '#') { door = x; break; }
+  let goals = 0, boxes = 0; for (const c of partMap) { if ('.*+'.includes(c)) goals++; if ('$*'.includes(c)) boxes++; }
+  const need = Math.max(0, goals - boxes);
+  const hall = []; for (let y = 0; y < 4; y++) hall.push(['#', ...' '.repeat(W - 2), '#']);
+  // 箱は広間の2行目、壁から離して入口の左右に交互に置く
+  const spots = []; for (let k = 0; k < W; k++) for (const x of [door - 1 - k, door + 1 + k]) if (x >= 2 && x <= W - 3 && !spots.includes(x)) spots.push(x);
+  for (let k = 0; k < need; k++) hall[1 + 2 * Math.floor(k / spots.length)][spots[k % spots.length]] = '$';
+  hall[3][1] = '@';
+  return rows.concat(hall.map(r => r.join('')), ['#'.repeat(W)]).join('\n');
+}
+
+
+// ===== 解法の列挙（軌跡表示用） =====
+// 解法 = 「どの箱をどの順でどちらへ押すか」の列。押しと押しの間の歩きは最短の道を1本だけ使う。
+// mode 'short': 手数（歩き＋押し）が最短の解法をすべて
+// mode 'all'  : 同じ局面（箱の配置＋人の位置。押した直後で比べる）を二度通らない解法すべて。押し数は 最短押し数+slack まで
+// generator: 途中経過を yield し、最後に結果を return
+function* analyzeGen(lv, boxesNow, playerNow, opt) {
+  opt = Object.assign({ mode: 'short', cap: 500, slack: 2, maxStates: 300000 }, opt);
+  const W = lv.W + 2, H = lv.H + 2, N = W * H;
+  const toP = i => (Math.floor(i / lv.W) + 1) * W + (i % lv.W) + 1;
+  const fromP = i => (Math.floor(i / W) - 1) * lv.W + (i % W) - 1;
+  const wall = new Uint8Array(N).fill(1), goal = new Uint8Array(N);
+  for (let i = 0; i < lv.W * lv.H; i++) { wall[toP(i)] = lv.wall[i]; goal[toP(i)] = lv.goal[i]; }
+  const D = [-W, 1, W, -1], L = 'urdl';
+  let ng = 0; for (const g of goal) ng += g;
+  const start = boxesNow.map(toP).sort((a, b) => a - b), nb = start.length;
+  if (playerNow < 0) return { ok: false, reason: '人(@)がいません' };
+  if (!nb || !ng) return { ok: false, reason: '箱またはゴールがありません' };
+  const need = Math.min(nb, ng);
+  const isGoal = bx => { let c = 0; for (const b of bx) if (goal[b]) c++; return c === need; };
+  const occ = new Uint8Array(N), dist = new Int32Array(N), stamp = new Int32Array(N), q = new Int32Array(N); let st = 0;
+  const reach = p => { st++; let h = 0, t = 0, mn = p; q[t++] = p; stamp[p] = st; dist[p] = 0;
+    while (h < t) { const c = q[h++]; if (c < mn) mn = c; for (const d of D) { const n = c + d; if (!wall[n] && !occ[n] && stamp[n] !== st) { stamp[n] = st; dist[n] = dist[c] + 1; q[t++] = n; } } }
+    return mn; };
+  // 押し単位の状態グラフ（状態 = 箱の配置 + 人の実際の位置）
+  const nodes = [], ids = new Map();
+  const add = (bx, p) => { const k = bx.join(',') + '|' + p; let id = ids.get(k); if (id === undefined) { id = nodes.length; ids.set(k, id); nodes.push({ bx, p, out: [], reg: -1 }); } return id; };
+  add(start, toP(playerNow));
+  for (let u = 0; u < nodes.length; u++) {
+    if (nodes.length > opt.maxStates) return { ok: false, reason: `局面が多すぎます（${opt.maxStates.toLocaleString()}超）。小さい面で使ってください` };
+    if (u % 2000 === 0) yield { phase: '局面を列挙中', n: nodes.length };
+    const nd = nodes[u]; if (isGoal(nd.bx)) { nd.goal = true; continue; }
+    nd.bx.forEach(b => occ[b] = 1); nd.reg = reach(nd.p);
+    for (let k = 0; k < nd.bx.length; k++) { const b = nd.bx[k];
+      for (let d = 0; d < 4; d++) { const s = b - D[d], t = b + D[d];
+        if (stamp[s] !== st || wall[t] || occ[t]) continue;
+        const nbx = nd.bx.slice(); nbx[k] = t; nbx.sort((x, y) => x - y);
+        nd.out.push({ to: -1, nbx, np: b, cost: dist[s] + 1, from: b, d }); } }
+    nd.bx.forEach(b => occ[b] = 0);
+    for (const e of nd.out) { e.to = add(e.nbx, e.np); delete e.nbx; delete e.np; }
+  }
+  for (const nd of nodes) if (nd.goal && nd.reg < 0) { nd.bx.forEach(b => occ[b] = 1); nd.reg = reach(nd.p); nd.bx.forEach(b => occ[b] = 0); }
+  const M = nodes.length;
+  const rev = nodes.map(() => []); nodes.forEach((nd, u) => nd.out.forEach(e => rev[e.to].push({ u, cost: e.cost })));
+  // ゴールまでの最少手数（逆向きダイクストラ）と最少押し数（逆向きBFS）
+  const INF = 1e9, dG = new Float64Array(M).fill(INF), pG = new Int32Array(M).fill(INF);
+  const bq = []; const pq = [];
+  nodes.forEach((nd, u) => { if (nd.goal) { dG[u] = 0; pG[u] = 0; (bq[0] = bq[0] || []).push(u); pq.push(u); } });
+  for (let c = 0; c < bq.length; c++) { const B = bq[c]; if (!B) continue; for (let i = 0; i < B.length; i++) { const v = B[i]; if (dG[v] !== c) continue; for (const r of rev[v]) { const nc = c + r.cost; if (nc < dG[r.u]) { dG[r.u] = nc; (bq[nc] = bq[nc] || []).push(r.u); } } } }
+  for (let h = 0; h < pq.length; h++) { const v = pq[h]; for (const r of rev[v]) if (pG[r.u] === INF) { pG[r.u] = pG[v] + 1; pq.push(r.u); } }
+  if (dG[0] >= INF) return { ok: false, reason: '解けません（全局面を探索しました）', states: M };
+  const best = dG[0], bestPush = pG[0];
+  yield { phase: '解法を列挙中', n: M };
+  const sols = []; let total = 0, capped = false;
+  if (opt.mode === 'short') {
+    // 最短の解法の総数（DAGの経路数）
+    const cnt = new Float64Array(M).fill(-1);
+    const count = u => { if (cnt[u] >= 0) return cnt[u]; if (nodes[u].goal) return cnt[u] = 1; let s = 0;
+      for (const e of nodes[u].out) if (e.cost + dG[e.to] === dG[u]) s += count(e.to); return cnt[u] = s; };
+    total = count(0);
+    const path = [];
+    const dfs = u => { if (sols.length >= opt.cap) { capped = true; return; }
+      if (nodes[u].goal) { sols.push(path.slice()); return; }
+      for (const e of nodes[u].out) if (e.cost + dG[e.to] === dG[u]) { path.push(e); dfs(e.to); path.pop(); if (capped) return; } };
+    dfs(0);
+  } else {
+    const maxP = bestPush + opt.slack, path = [], onPath = new Set(); let steps = 0;
+    const key = u => u;
+    const stack = [];
+    const dfs = function* (u) {
+      if (sols.length >= opt.cap) { capped = true; return; }
+      if (nodes[u].goal) { sols.push(path.slice()); return; }
+      if (++steps % 20000 === 0) yield { phase: '解法を列挙中', n: sols.length };
+      onPath.add(key(u));
+      const outs = nodes[u].out.slice().sort((x, y) => (x.cost + dG[x.to]) - (y.cost + dG[y.to]));
+      for (const e of outs) {
+        if (pG[e.to] >= INF || path.length + 1 + pG[e.to] > maxP || onPath.has(key(e.to))) continue;
+        path.push(e); yield* dfs(e.to); path.pop(); if (capped) break; }
+      onPath.delete(key(u));
+    };
+    yield* dfs(0); total = sols.length;
+  }
+  // 解法ごとに手順文字列と軌跡を作る
+  const out = sols.map(es => {
+    const bx = start.slice(); let p = toP(playerNow), moves = '';
+    const ppath = [fromP(p)], bpaths = start.map(b => [fromP(b)]); const id = start.map((_, i) => i);
+    for (const e of es) {
+      occ.fill(0); bx.forEach(b => occ[b] = 1); reach(p);
+      const target = e.from - D[e.d]; let walk = [];
+      for (let c = target; c !== p;) { walk.push(c); let nx = -1; for (const d of D) { const n = c - d; if (stamp[n] === st && dist[n] === dist[c] - 1) { nx = n; break; } } c = nx; }
+      walk.reverse(); let s = '';
+      let prev = p; for (const c of walk) { s += L[D.indexOf(c - prev)]; ppath.push(fromP(c)); prev = c; }
+      moves += s + L[e.d].toUpperCase();
+      const k = bx.indexOf(e.from); bx[k] = e.from + D[e.d]; bpaths[id[k]].push(fromP(bx[k]));
+      p = e.from; ppath.push(fromP(p));
+    }
+    occ.fill(0);
+    return { moves, len: moves.length, pushes: es.length, ppath, bpaths };
+  });
+  out.sort((a, b) => a.len - b.len || a.pushes - b.pushes);
+  return { ok: true, mode: opt.mode, sols: out, total, capped, best, bestPush, states: M };
+}
+function analyzeSync(lv, boxes, player, opt) { const g = analyzeGen(lv, boxes, player, opt); let r; while (!(r = g.next()).done); return r.value; }
+
+// ===== 共通描画 =====
+const COL = { bg: '#2b2b33', floor: '#e9e3d3', wall: '#7a5a3a', wallHi: '#9a7550', goal: '#d64545', box: '#d9a441', boxOn: '#4caf50', player: '#2f6fd6', grid: '#cfc6b0' };
+function drawBoard(cv, W, H, wall, goal, boxSet, player, opts = {}) {
+  const wrap = cv.parentElement;
+  const narrow = window.innerWidth <= 820, availW = (narrow ? Math.min(window.innerWidth, document.documentElement.clientWidth) - 24 : wrap.clientWidth - 8), availH = narrow ? window.innerHeight * 0.58 : window.innerHeight - 140;
+  const cs = opts.cs || Math.max(10, Math.min(56, Math.floor(Math.min(availW / W, availH / H))));
+  cv.width = W * cs; cv.height = H * cs;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, cv.width, cv.height);
+  // 内側(人から歩ける範囲)だけ床色。エディタでは全マス床表示
+  let inside = null;
+  if (!opts.allFloor) {
+    inside = new Uint8Array(W * H);
+    const q = []; const add = i => { if (!inside[i] && !wall[i]) { inside[i] = 1; q.push(i); } };
+    if (player >= 0) add(player);
+    boxSet.forEach(add); for (let i = 0; i < W * H; i++) if (goal[i]) add(i);
+    for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0;
+      if (x > 0) add(c - 1); if (x < W - 1) add(c + 1); if (y > 0) add(c - W); if (y < H - 1) add(c + W); }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, px = x * cs, py = y * cs;
+    if (wall[i]) {
+      ctx.fillStyle = COL.wall; ctx.fillRect(px, py, cs, cs);
+      ctx.fillStyle = COL.wallHi; ctx.fillRect(px + 2, py + 2, cs - 4, cs / 2 - 3); ctx.fillRect(px + 2, py + cs / 2 + 1, cs - 4, cs / 2 - 3);
+      continue;
+    }
+    if (inside && !inside[i]) continue;
+    ctx.fillStyle = COL.floor; ctx.fillRect(px, py, cs, cs);
+    if (opts.allFloor) { ctx.strokeStyle = COL.grid; ctx.strokeRect(px + .5, py + .5, cs - 1, cs - 1); }
+    if (goal[i]) { ctx.strokeStyle = COL.goal; ctx.lineWidth = Math.max(2, cs / 12); ctx.beginPath(); ctx.arc(px + cs / 2, py + cs / 2, cs * .28, 0, 7); ctx.stroke(); ctx.lineWidth = 1; }
+    if (boxSet.has(i)) {
+      const m = cs * .1; ctx.fillStyle = goal[i] ? COL.boxOn : COL.box; ctx.fillRect(px + m, py + m, cs - 2 * m, cs - 2 * m);
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2; ctx.strokeRect(px + m, py + m, cs - 2 * m, cs - 2 * m);
+      ctx.beginPath(); ctx.moveTo(px + m, py + m); ctx.lineTo(px + cs - m, py + cs - m); ctx.moveTo(px + cs - m, py + m); ctx.lineTo(px + m, py + cs - m); ctx.stroke(); ctx.lineWidth = 1;
+    }
+    if (player === i) {
+      ctx.fillStyle = COL.player; ctx.beginPath(); ctx.arc(px + cs / 2, py + cs / 2, cs * .32, 0, 7); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px + cs * .4, py + cs * .44, cs * .06, 0, 7); ctx.arc(px + cs * .6, py + cs * .44, cs * .06, 0, 7); ctx.fill();
+    }
+  }
+  return cs;
+}
+
+// ===== 面リスト（内蔵 + 自作） =====
+const $ = id => document.getElementById(id);
+function customLevels() { try { return JSON.parse(localStorage.getItem('sokoban_custom') || '[]'); } catch { return []; } }
+function saveCustom(list) { try { localStorage.setItem('sokoban_custom', JSON.stringify(list)); } catch { } }
+function allLevels() { return LEVELS.map(l => ({ ...l, builtin: true })).concat(customLevels().map(l => ({ ...l, name: '★ ' + l.name }))); }
+function refreshSelect(selIdx) {
+  const sel = $('levelSel'); const all = allLevels();
+  sel.innerHTML = all.map((l, i) => `<option value="${i}">${l.name.replace(/</g, '&lt;')}</option>`).join('');
+  if (selIdx != null) sel.value = Math.min(selIdx, all.length - 1);
+}
+
+// ===== ゲーム =====
+const G = { lv: null, boxes: null, player: -1, hist: [], moves: 0, pushes: 0, name: '', text: '' };
+const DIRS = { u: [0, -1], r: [1, 0], d: [0, 1], l: [-1, 0] };
+function loadGame(text, name) {
+  if (typeof stopWalk === "function") stopWalk();
+  stopReplay();
+  const lv = parseLevel(text);
+  G.lv = lv; G.boxes = new Set(lv.boxes); G.player = lv.player; G.hist = []; G.moves = 0; G.pushes = 0; G.name = name || ''; G.text = text;
+  $('solveOut').textContent = ''; $('replayBtn').disabled = true; G.solution = null; G.ana = null; anaUi();
+  render();
+}
+function move(dir) {
+  const lv = G.lv; if (!lv || G.player < 0) return false;
+  const [dx, dy] = DIRS[dir], W = lv.W, x = G.player % W, y = (G.player / W) | 0;
+  const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= lv.H) return false;
+  const n = ny * W + nx; if (lv.wall[n]) return false;
+  let pushed = false;
+  if (G.boxes.has(n)) {
+    const bx = nx + dx, by = ny + dy; if (bx < 0 || by < 0 || bx >= W || by >= lv.H) return false;
+    const t = by * W + bx; if (lv.wall[t] || G.boxes.has(t)) return false;
+    G.boxes.delete(n); G.boxes.add(t); pushed = true;
+  }
+  G.hist.push({ p: G.player, from: pushed ? n : -1, to: pushed ? n + (n - G.player) : -1 });
+  G.player = n; G.moves++; if (pushed) G.pushes++;
+  return true;
+}
+function undo() {
+  const h = G.hist.pop(); if (!h) return;
+  if (h.from >= 0) { G.boxes.delete(h.to); G.boxes.add(h.from); G.pushes--; }
+  G.player = h.p; G.moves--; render();
+}
+function status() {
+  const lv = G.lv; let ng = 0; for (const g of lv.goal) ng += g;
+  let placed = 0; G.boxes.forEach(b => placed += lv.goal[b]);
+  const nb = G.boxes.size, need = Math.min(nb, ng);
+  return { nb, ng, placed, need, clear: need > 0 && placed === need };
+}
+function render() {
+  if (!G.lv) return;
+  const lv = G.lv;
+  const cs = drawBoard($('gameCv'), lv.W, lv.H, lv.wall, lv.goal, G.boxes, G.player);
+  drawAnalysis(cs);
+  const s = status();
+  let rule = s.nb === s.ng ? '' : s.nb < s.ng ? '（箱が少ない面：全部の箱をゴールへ）' : '（箱が多い面：全部のゴールを埋める）';
+  $('stat').innerHTML = `手数 <b>${G.moves}</b>　押し <b>${G.pushes}</b><br>箱 ${s.nb} ／ ゴール ${s.ng}　配置 <b>${s.placed}/${s.need}</b><br><small>${rule}</small>` +
+    (G.player < 0 ? '<br><span class="warn">人(@)がいないので動かせません</span>' : '');
+  $('clear').style.display = s.clear ? 'block' : 'none';
+}
+function changeLevel(delta) {
+  const sel = $('levelSel'), n = sel.options.length; if (!n) return;
+  sel.value = (+sel.value + delta + n) % n; startSelected();
+}
+function startSelected() { const l = allLevels()[+$('levelSel').value]; if (l) loadGame(l.map, l.name); }
+
+// ----- ソルバー（画面が固まらないよう少しずつ実行） -----
+let solving = null;
+function runSolver() {
+  if (solving) { solving.cancel = true; return; }
+  stopReplay();
+  const lv = G.lv, limit = +$('limit').value || 1000000;
+  const gen = solverGen(lv, [...G.boxes], G.player, limit);
+  const job = { cancel: false }; solving = job;
+  $('solveBtn').textContent = '中止'; $('solveOut').textContent = '探索中…';
+  const startTime = performance.now();
+  const step = () => {
+    if (job.cancel) { finish(); $('solveOut').textContent = '中止しました'; return; }
+    const t = performance.now(); let r;
+    while (performance.now() - t < 40) { r = gen.next(); if (r.done) break; }
+    if (!r.done) { $('solveOut').textContent = `探索中… ${r.value.expanded.toLocaleString()} 局面`; setTimeout(step, 0); return; }
+    finish();
+    const v = r.value, sec = ((performance.now() - startTime) / 1000).toFixed(1);
+    if (v.ok) {
+      G.solution = v.moves; $('replayBtn').disabled = false;
+      $('solveOut').innerHTML = `解けます！ 押し ${v.pushes} ／ 手数 ${v.moves.length}（${sec}秒）<br><small>※最短とは限りません。今の局面からの手順です</small><textarea readonly rows="3">${v.moves}</textarea>`;
+    } else $('solveOut').textContent = `解なし：${v.reason}（${sec}秒）`;
+  };
+  const finish = () => { solving = null; $('solveBtn').textContent = 'ソルバーで解く'; };
+  setTimeout(step, 0);
+}
+let replayTimer = null;
+function replay() {
+  if (!G.solution) return; stopReplay();
+  const seq = G.solution.toLowerCase().split(''); let k = 0;
+  $('replayBtn').textContent = '停止';
+  replayTimer = setInterval(() => { if (k >= seq.length) { stopReplay(); return; } move(seq[k++]); render(); }, +$('speed').value);
+}
+function stopReplay() { if (replayTimer) { clearInterval(replayTimer); replayTimer = null; } $('replayBtn').textContent = '解答を再生'; }
+
+// ===== エディタ =====
+const E = { W: 10, H: 8, wall: null, goal: null, box: null, player: -1, tool: '#' };
+function edNew(W, H) {
+  E.W = W; E.H = H; const n = W * H; E.wall = new Uint8Array(n); E.goal = new Uint8Array(n); E.box = new Set(); E.player = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x === 0 || y === 0 || x === W - 1 || y === H - 1) E.wall[y * W + x] = 1;
+  edSync();
+}
+function edFromText(text) {
+  const lv = parseLevel(text); E.W = lv.W; E.H = lv.H; E.wall = lv.wall; E.goal = lv.goal; E.box = new Set(lv.boxes); E.player = lv.player;
+  $('edW').value = E.W; $('edH').value = E.H; edSync();
+}
+function edText() { return levelToText(E.W, E.H, E.wall, E.goal, E.box, E.player); }
+function edSync() {
+  E.cs = drawBoard($('edCv'), E.W, E.H, E.wall, E.goal, E.box, E.player, { allFloor: true });
+  $('edText').value = edText();
+  let ng = 0; for (const g of E.goal) ng += g;
+  $('edInfo').innerHTML = `箱 ${E.box.size} ／ ゴール ${ng}` + (E.player < 0 ? '　<span class="warn">人(@)を置いてください</span>' : '') +
+    (E.box.size !== ng ? '　<small>(数が違ってもOK)</small>' : '');
+}
+function edPaint(i, tool) {
+  if (i < 0) return;
+  const clr = () => { E.wall[i] = 0; };
+  switch (tool) {
+    case '#': E.wall[i] = 1; E.goal[i] = 0; E.box.delete(i); if (E.player === i) E.player = -1; break;
+    case ' ': E.wall[i] = 0; E.goal[i] = 0; E.box.delete(i); if (E.player === i) E.player = -1; break;
+    case '.': clr(); E.goal[i] = 1; break;
+    case 'x': E.goal[i] = 0; break;
+    case '$': clr(); E.box.add(i); if (E.player === i) E.player = -1; break;
+    case '*': clr(); E.box.add(i); E.goal[i] = 1; if (E.player === i) E.player = -1; break;
+    case '@': clr(); E.box.delete(i); E.player = i; break;
+  }
+}
+// ----- 部品 -----
+const P = { lines: [] };
+function partLoad() { const p = allParts()[+$('partSel').value]; P.lines = p.map.replace(/^\n+|\n+$/g, '').split('\n'); partShow(); }
+function partNorm() { const w = Math.max(...P.lines.map(l => l.length)); P.lines = P.lines.map(l => l.padEnd(w, ' ')); }
+function partRotate() { partNorm(); const h = P.lines.length, w = P.lines[0].length, out = [];
+  for (let x = 0; x < w; x++) { let r = ''; for (let y = h - 1; y >= 0; y--) r += P.lines[y][x]; out.push(r); } P.lines = out; partShow(); }
+function partFlip() { partNorm(); P.lines = P.lines.map(l => [...l].reverse().join('')); partShow(); }
+function partShow() { $('partPrev').textContent = P.lines.join('\n'); $('partNote').textContent = (allParts()[+$('partSel').value] || {}).note || ''; }
+function partStamp(i) {
+  if (i < 0) return; const x0 = i % E.W, y0 = (i / E.W) | 0;
+  P.lines.forEach((l, dy) => [...l].forEach((c, dx) => {
+    const x = x0 + dx, y = y0 + dy; if (x >= E.W || y >= E.H) return; const j = y * E.W + x;
+    const t = { '#': '#', ' ': ' ', '-': ' ', '_': ' ', '.': '.', '$': '$', '*': '*', '@': '@', '+': '@' }[c] || ' ';
+    edPaint(j, ' '); if (t !== ' ') edPaint(j, t); if (c === '+') E.goal[j] = 1;
+  }));
+}
+function edCell(ev) {
+  const cv = $('edCv'), r = cv.getBoundingClientRect();
+  const x = Math.floor((ev.clientX - r.left) * cv.width / r.width / E.cs), y = Math.floor((ev.clientY - r.top) * cv.height / r.height / E.cs);
+  return x >= 0 && y >= 0 && x < E.W && y < E.H ? y * E.W + x : -1;
+}
+function edResize() {
+  const W = Math.max(3, Math.min(60, +$('edW').value || 3)), H = Math.max(3, Math.min(40, +$('edH').value || 3));
+  const old = { ...E, box: new Set(E.box) }; const n = W * H;
+  E.wall = new Uint8Array(n); E.goal = new Uint8Array(n); E.box = new Set(); E.player = -1;
+  for (let y = 0; y < Math.min(H, old.H); y++) for (let x = 0; x < Math.min(W, old.W); x++) {
+    const o = y * old.W + x, i = y * W + x; E.wall[i] = old.wall[o]; E.goal[i] = old.goal[o]; if (old.box.has(o)) E.box.add(i); if (old.player === o) E.player = i;
+  }
+  E.W = W; E.H = H; edSync();
+}
+
+// ===== 起動 =====
+window.addEventListener('DOMContentLoaded', () => {
+  refreshSelect(0); startSelected();
+  $('levelSel').onchange = startSelected;
+  $('prevBtn').onclick = () => changeLevel(-1); $('nextBtn').onclick = () => changeLevel(1);
+  $('resetBtn').onclick = () => loadGame(G.text, G.name); $('undoBtn').onclick = undo;
+  $('solveBtn').onclick = runSolver;
+  $('replayBtn').onclick = () => replayTimer ? stopReplay() : replay();
+  $('editThisBtn').onclick = () => { edFromText(G.text); showTab('edit'); };
+  document.addEventListener('keydown', e => {
+    if ($('play').hidden || /TEXTAREA|INPUT/.test(document.activeElement.tagName)) return;
+    if (document.activeElement.tagName === 'SELECT' && e.key.startsWith('Arrow')) document.activeElement.blur();
+    const k = e.key.toLowerCase();
+    const map = { arrowup: 'u', w: 'u', arrowdown: 'd', s: 'd', arrowleft: 'l', a: 'l', arrowright: 'r', d: 'r' };
+    if (map[k]) { e.preventDefault(); stopReplay(); if (move(map[k])) render(); }
+    else if (k === 'z' || k === 'backspace') { e.preventDefault(); stopReplay(); undo(); }
+    else if (k === 'r') { loadGame(G.text, G.name); }
+    else if (k === 'n' || k === 'pagedown') changeLevel(1);
+    else if (k === 'p' || k === 'pageup') changeLevel(-1);
+  });
+  // タブ
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  // エディタ
+  edNew(10, 8);
+  document.querySelectorAll('#palette button').forEach(b => b.onclick = () => {
+    E.tool = b.dataset.t; document.querySelectorAll('#palette button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  refreshPartSel();
+  $('partSel').onchange = partLoad; $('partRot').onclick = partRotate; $('partFlip').onclick = partFlip; partLoad();
+  const cv = $('edCv'); let down = 0;
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); if (e.button !== 2 && E.tool === 'part') { partStamp(edCell(e)); edSync(); return; } down = e.button === 2 ? 2 : 1; edPaint(edCell(e), down === 2 ? ' ' : E.tool); edSync(); });
+  cv.addEventListener('pointermove', e => { if (!down) return; const t = down === 2 ? ' ' : E.tool; if (t === '@') return; edPaint(edCell(e), t); edSync(); });
+  window.addEventListener('pointerup', () => down = 0); window.addEventListener('pointercancel', () => down = 0);
+  $('edW').onchange = $('edH').onchange = edResize;
+  $('edNewBtn').onclick = () => edNew(Math.max(3, +$('edW').value || 10), Math.max(3, +$('edH').value || 8));
+  $('edLoadText').onclick = () => edFromText($('edText').value);
+  $('edPlay').onclick = () => { loadGame(edText(), '(エディタの面)'); showTab('play'); };
+  $('edSave').onclick = () => {
+    const name = $('edName').value.trim() || ('自作 ' + new Date().toLocaleString());
+    const list = customLevels(); const at = list.findIndex(l => l.name === name);
+    if (at >= 0) list[at].map = edText(); else list.push({ name, map: edText() });
+    saveCustom(list); const idx = LEVELS.length + (at >= 0 ? at : list.length - 1); refreshSelect(idx);
+    $('edMsg').textContent = `「${name}」を保存しました（遊ぶタブの一覧に★付きで出ます）`;
+  };
+  $('edDelete').onclick = () => {
+    const name = $('edName').value.trim(); const list = customLevels(); const at = list.findIndex(l => l.name === name);
+    if (at < 0) { $('edMsg').textContent = `「${name}」という自作面はありません`; return; }
+    list.splice(at, 1); saveCustom(list); refreshSelect(0); $('edMsg').textContent = `「${name}」を削除しました`;
+  };
+  $('edExport').onclick = () => {
+    const blob = new Blob([JSON.stringify(customLevels(), null, 1)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'sokoban_levels.json'; a.click();
+  };
+  $('edImport').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; const txt = await f.text();
+    let add = [];
+    try { add = JSON.parse(txt); } catch { add = [{ name: f.name, map: txt }]; }
+    const list = customLevels(); add.forEach(l => { if (l && l.map) list.push({ name: l.name || f.name, map: l.map }); });
+    saveCustom(list); refreshSelect(); $('edMsg').textContent = `${add.length} 面を読み込みました`; e.target.value = '';
+  };
+  window.addEventListener('resize', () => { render(); if (!$('edit').hidden) edSync(); });
+});
+function showTab(t) {
+  $('play').hidden = t !== 'play'; $('edit').hidden = t !== 'edit'; $('cat').hidden = t !== 'cat';
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  if (t === 'edit') edSync(); else if (t === 'cat') catRender(); else render();
+  document.activeElement.blur();
+}
+
+// ===== 部品カタログ =====
+function customParts() { try { return JSON.parse(localStorage.getItem('sokoban_parts') || '[]'); } catch { return []; } }
+function allParts() { return PARTS.concat(customParts().map(p => ({ ...p, custom: true }))); }
+function refreshPartSel() {
+  const cur = $('partSel').value;
+  $('partSel').innerHTML = allParts().map((p, i) => `<option value="${i}">${esc((p.custom ? '★ ' : '') + p.name)}</option>`).join('');
+  if (cur) $('partSel').value = cur;
+}
+function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
+let curCat = CATEGORIES[0].id;
+function catRender() {
+  const parts = allParts();
+  const cats = CATEGORIES.concat([{ id: 'other', name: '自作・未分類', desc: '自分で登録した部品のうち、分類を選ばなかったもの。', how: '' }]);
+  $('catList').innerHTML = cats.map(c => {
+    const n = parts.filter(p => (p.cat || 'other') === c.id).length;
+    return `<button class="catBtn ${c.id === curCat ? 'on' : ''}" data-c="${c.id}">${esc(c.name)}（${n}）</button>`;
+  }).join('');
+  $('catList').querySelectorAll('button').forEach(b => b.onclick = () => { curCat = b.dataset.c; catRender(); });
+  const c = cats.find(x => x.id === curCat);
+  const list = parts.map((p, i) => ({ p, i })).filter(x => (x.p.cat || 'other') === curCat);
+  $('cards').innerHTML = `<div class="catHead"><h2>${esc(c.name)}</h2>${esc(c.desc)}${c.how ? `<br><small>作り方：${esc(c.how)}</small>` : ''}</div>
+    <div class="grid">${list.map(({ p, i }) => `<div class="card">
+      <h3>${p.custom ? '★ ' : ''}${esc(p.name)}</h3><div class="cv"><canvas data-i="${i}"></canvas></div>
+      ${p.note ? `<p>${esc(p.note)}</p>` : ''}${p.verify ? `<p class="ver">✓ ${esc(p.verify)}</p>` : ''}
+      <div class="row"><button data-a="play" data-i="${i}">広間付きで遊ぶ</button><button data-a="paste" data-i="${i}">エディタで貼る</button>
+      <button data-a="copy" data-i="${i}">テキストをコピー</button>${p.custom ? `<button data-a="del" data-i="${i}">削除</button>` : ''}</div></div>`).join('') || '<p>まだ部品がありません。</p>'}</div>`;
+  $('cards').querySelectorAll('canvas').forEach(cv => {
+    const lv = parseLevel(parts[+cv.dataset.i].map);
+    drawBoard(cv, lv.W, lv.H, lv.wall, lv.goal, new Set(lv.boxes), lv.player, { allFloor: true, cs: 26 });
+  });
+  $('cards').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.i, p = parts[i];
+    if (b.dataset.a === 'play') { loadGame(hallStage(p.map), '部品：' + p.name); showTab('play'); }
+    if (b.dataset.a === 'paste') {
+      refreshPartSel(); $('partSel').value = i; partLoad();
+      E.tool = 'part'; document.querySelectorAll('#palette button').forEach(x => x.classList.toggle('on', x.dataset.t === 'part'));
+      showTab('edit');
+    }
+    if (b.dataset.a === 'copy') { navigator.clipboard.writeText(p.map.replace(/^\n+/, '')); b.textContent = 'コピーしました'; }
+    if (b.dataset.a === 'del') {
+      const cp = customParts(); cp.splice(i - PARTS.length, 1); try { localStorage.setItem('sokoban_parts', JSON.stringify(cp)); } catch { }
+      refreshPartSel(); catRender();
+    }
+  });
+}
+window.addEventListener('DOMContentLoaded', () => {
+  $('ptCat').innerHTML = CATEGORIES.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('') + '<option value="other">自作・未分類</option>';
+  $('ptCat').value = 'other';
+  $('ptSave').onclick = () => {
+    const name = $('ptName').value.trim() || ('部品 ' + new Date().toLocaleString());
+    const map = levelToText(E.W, E.H, E.wall, E.goal, E.box, -1);
+    const cp = customParts(); cp.push({ name, cat: $('ptCat').value, note: $('ptNote').value.trim(), map: '\n' + map });
+    try { localStorage.setItem('sokoban_parts', JSON.stringify(cp)); } catch { } refreshPartSel();
+    $('edMsg').textContent = `部品「${name}」を登録しました（部品カタログと部品ツールに出ます）`;
+  };
+});
+
+// ===== 解法の軌跡 =====
+const BOX_COLORS = ['#e53935', '#8e24aa', '#00897b', '#f57c00', '#3949ab', '#6d4c41', '#c2185b', '#7cb342'];
+function stateKey() { return [...G.boxes].sort((a, b) => a - b).join(',') + '|' + G.player; }
+let anaJob = null;
+function runAnalysis() {
+  if (anaJob) { anaJob.cancel = true; return; }
+  stopReplay();
+  const mode = $('anaMode').value, cap = Math.max(1, +$('anaCap').value || 300), slack = Math.max(0, +$('anaSlack').value || 0);
+  const gen = analyzeGen(G.lv, [...G.boxes], G.player, { mode, cap, slack });
+  const job = { cancel: false }; anaJob = job; const key = stateKey(), t0 = performance.now();
+  $('anaBtn').textContent = '中止';
+  const done = () => { anaJob = null; $('anaBtn').textContent = '解法を調べる'; };
+  const step = () => {
+    if (job.cancel) { done(); $('anaOut').textContent = '中止しました'; return; }
+    const t = performance.now(); let r;
+    while (performance.now() - t < 40) { r = gen.next(); if (r.done) break; }
+    if (!r.done) { $('anaOut').textContent = `${r.value.phase}… ${r.value.n.toLocaleString()}`; setTimeout(step, 0); return; }
+    done(); const v = r.value, sec = ((performance.now() - t0) / 1000).toFixed(1);
+    if (!v.ok) { G.ana = null; $('anaOut').textContent = `${v.reason}（${sec}秒）`; anaUi(); render(); return; }
+    G.ana = { ...v, key, counts: anaCounts(v.sols) };
+    const totalTxt = v.mode === 'short'
+      ? `最短 ${v.best}手 の解法は全 ${fmtCount(v.total)} 通り` + (v.capped ? `（表示は先頭 ${v.sols.length} 通り）` : '')
+      : `押し ${v.bestPush + slack} 回以内で ${v.sols.length} 通り` + (v.capped ? '以上（上限で打ち切り）' : '');
+    $('anaOut').innerHTML = `${totalTxt}<br>最少押し数 ${v.bestPush}　局面数 ${v.states.toLocaleString()}（${sec}秒）<br><small>押す順番が違うものを別の解法として数えます。歩きは最短の道を1本だけ描きます。人が動くと線は隠れ、元の局面に戻すと再表示されます。</small>`;
+    anaUi(); render();
+  };
+  setTimeout(step, 0);
+}
+function fmtCount(x) { return x < 1e15 ? Math.round(x).toLocaleString() : x.toExponential(2); }
+function anaCounts(sols) {
+  const n = G.lv.W * G.lv.H, c = { both: new Int32Array(n), box: new Int32Array(n), player: new Int32Array(n) };
+  for (const s of sols) {
+    const P = new Set(s.ppath), B = new Set(); s.bpaths.forEach(bp => bp.forEach(i => B.add(i)));
+    P.forEach(i => c.player[i]++); B.forEach(i => c.box[i]++); new Set([...P, ...B]).forEach(i => c.both[i]++);
+  }
+  return c;
+}
+function anaUi() {
+  const a = G.ana; $('anaCtl').style.display = $('anaCtl2').style.display = a ? 'flex' : 'none';
+  $('slackRow').style.display = $('anaMode').value === 'all' ? 'flex' : 'none';
+  if (!a) return;
+  $('anaSel').innerHTML = `<option value="-1">全部重ねる（${a.sols.length} 通り）</option>` +
+    a.sols.map((s, i) => `<option value="${i}">解 ${i + 1}：${s.len}手・押し${s.pushes}</option>`).join('');
+  selectSolution();
+}
+function selectSolution() {
+  const a = G.ana; if (!a) return; const i = +$('anaSel').value;
+  const s = a.sols[i >= 0 ? i : 0]; G.solution = s.moves; $('replayBtn').disabled = false;
+}
+function drawAnalysis(cs) {
+  const a = G.ana; if (!a || a.key !== stateKey()) return;
+  const ctx = $('gameCv').getContext('2d'), W = G.lv.W;
+  const cx = i => (i % W + .5) * cs, cy = i => (((i / W) | 0) + .5) * cs;
+  const sel = +$('anaSel').value, list = sel >= 0 ? [a.sols[sel]] : a.sols;
+  const alpha = sel >= 0 ? 0.9 : Math.max(0.06, Math.min(0.9, 1.6 / Math.sqrt(list.length)));
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const line = (pts, off, color, width, dash) => {
+    if (pts.length < 2) return; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+    ctx.beginPath(); pts.forEach((p, k) => { const x = cx(p) + off, y = cy(p) + off; k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke(); ctx.setLineDash([]);
+    // 終点に矢印
+    const p1 = pts[pts.length - 2], p2 = pts[pts.length - 1], ang = Math.atan2(cy(p2) - cy(p1), cx(p2) - cx(p1)), x = cx(p2) + off, y = cy(p2) + off, r = width * 2.2;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x + r * Math.cos(ang), y + r * Math.sin(ang));
+    ctx.lineTo(x + r * Math.cos(ang + 2.5), y + r * Math.sin(ang + 2.5)); ctx.lineTo(x + r * Math.cos(ang - 2.5), y + r * Math.sin(ang - 2.5)); ctx.fill();
+  };
+  ctx.globalAlpha = alpha;
+  for (const s of list) {
+    if ($('anaShowP').checked) line(s.ppath, 0, '#1e88e5', Math.max(2, cs * .05), [cs * .12, cs * .1]);
+    if ($('anaShowB').checked) s.bpaths.forEach((bp, k) => line(bp, (k - (s.bpaths.length - 1) / 2) * cs * .09, BOX_COLORS[k % BOX_COLORS.length], Math.max(3, cs * .11)));
+  }
+  ctx.globalAlpha = 1;
+  const mode = $('anaCnt').value;
+  if (mode !== 'none') {
+    const c = a.counts[mode]; ctx.font = `bold ${Math.max(10, cs * .27)}px sans-serif`; ctx.textBaseline = 'top';
+    for (let i = 0; i < c.length; i++) if (c[i]) {
+      const t = String(c[i]), w = ctx.measureText(t).width + 6, x = (i % W) * cs + 2, y = ((i / W) | 0) * cs + 2;
+      ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(x, y, w, cs * .3 + 2); ctx.fillStyle = '#fff'; ctx.fillText(t, x + 3, y + 1);
+    }
+  }
+  ctx.restore();
+}
+window.addEventListener('DOMContentLoaded', () => {
+  $('anaBtn').onclick = runAnalysis;
+  $('anaClear').onclick = () => { G.ana = null; $('anaOut').textContent = ''; anaUi(); render(); };
+  $('anaMode').onchange = anaUi;
+  $('anaSel').onchange = () => { selectSolution(); render(); };
+  ['anaShowP', 'anaShowB', 'anaCnt'].forEach(id => $(id).onchange = render);
+});
+
+// ===== スマホ操作（十字ボタン・スワイプ・タップで移動） =====
+let walkTimer = null;
+function stopWalk() { if (walkTimer) { clearInterval(walkTimer); walkTimer = null; } }
+function userMove(d) { stopReplay(); stopWalk(); if (move(d)) render(); }
+function walkTo(cell) {
+  const lv = G.lv, W = lv.W; if (!lv || G.player < 0 || cell === G.player) return;
+  const x = cell % W, y = (cell / W) | 0, px = G.player % W, py = (G.player / W) | 0;
+  if (Math.abs(x - px) + Math.abs(y - py) === 1) { userMove(x > px ? 'r' : x < px ? 'l' : y > py ? 'd' : 'u'); return; }
+  if (lv.wall[cell] || G.boxes.has(cell)) return;
+  const prev = new Int32Array(W * lv.H).fill(-1); prev[G.player] = G.player; const q = [G.player];
+  const dirs = [['u', 0, -1], ['r', 1, 0], ['d', 0, 1], ['l', -1, 0]];
+  for (let h = 0; h < q.length && prev[cell] < 0; h++) { const c = q[h], cx = c % W, cy = (c / W) | 0;
+    for (const [, dx, dy] of dirs) { const nx = cx + dx, ny = cy + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= lv.H) continue; const n = ny * W + nx;
+      if (!lv.wall[n] && !G.boxes.has(n) && prev[n] < 0) { prev[n] = c; q.push(n); } } }
+  if (prev[cell] < 0) return;
+  const path = []; for (let c = cell; c !== G.player; c = prev[c]) { const p = prev[c], dx = c % W - p % W, dy = ((c / W) | 0) - ((p / W) | 0); path.unshift(dirs.find(d => d[1] === dx && d[2] === dy)[0]); }
+  stopReplay(); stopWalk(); let k = 0;
+  walkTimer = setInterval(() => { if (k >= path.length) { stopWalk(); return; } move(path[k++]); render(); }, 45);
+}
+window.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('#pad button').forEach(b => b.onclick = () => {
+    const k = b.dataset.k; if (k === 'z') { stopReplay(); stopWalk(); undo(); } else if (k === 'r0') { stopWalk(); loadGame(G.text, G.name); } else userMove(k);
+  });
+  const cv = $('gameCv'); let sx = 0, sy = 0, st = 0;
+  cv.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; st = 1; e.preventDefault(); });
+  cv.addEventListener('pointerup', e => {
+    if (!st) return; st = 0; const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) > 24) { userMove(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'r' : 'l') : (dy > 0 ? 'd' : 'u')); return; }
+    const r = cv.getBoundingClientRect(), cs = cv.width / G.lv.W;
+    const x = Math.floor((e.clientX - r.left) * cv.width / r.width / cs), y = Math.floor((e.clientY - r.top) * cv.height / r.height / cs);
+    if (x >= 0 && y >= 0 && x < G.lv.W && y < G.lv.H) walkTo(y * G.lv.W + x);
+  });
+});
+</script></body></html>
